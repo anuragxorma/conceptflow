@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **`BiordinalScale`**, Ganter and Wille's biordinal scale: ordered values
+  split into a lower part with `attr<=v` attributes and an upper part with
+  `attr>=v` attributes, such as "bad, poor" and "good, excellent". Values
+  between the parts get no attribute, as the neutral middle of a Likert
+  scale needs. The levels can be listed (`lower=`, `upper=` and optionally
+  `levels=`) or given as numeric cut points (`lower_thresholds=`,
+  `upper_thresholds=`), and `names=` gives the attributes your own names.
+
 ## 0.6.3 (2026-11-24)
 
 A clicked node of an interactive nested diagram now opens a view that looks

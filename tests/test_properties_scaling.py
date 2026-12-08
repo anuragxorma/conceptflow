@@ -23,6 +23,7 @@ from hypothesis import strategies as st  # noqa: E402
 
 from conceptflow import FormalContext, IncompleteContext  # noqa: E402
 from conceptflow.preprocessing import (  # noqa: E402
+    BiordinalScale,
     ConceptualScaler,
     ContranominalScale,
     DichotomicScale,
@@ -102,6 +103,24 @@ def relations(table):
              **{f"grade>={k}": (lambda k: lambda v: LEVELS.index(v) >= LEVELS.index(k))(k)
                 for k in LEVELS}},
             LEVELS,
+        ),
+        "biordinal": (
+            BiordinalScale("grade", levels=LEVELS, lower=["low"], upper=["high"]),
+            {"grade<=low": lambda v: v == "low", "grade>=high": lambda v: v == "high"},
+            LEVELS,
+        ),
+        "biordinal textbook": (
+            BiordinalScale("grade", lower=["low", "mid"], upper=["high"],
+                           names={"high": "top grade"}),
+            {"grade<=low": lambda v: v == "low", "grade<=mid": lambda v: v in ("low", "mid"),
+             "top grade": lambda v: v == "high"},
+            LEVELS,
+        ),
+        "biordinal thresholds": (
+            BiordinalScale("size", lower_thresholds=[33, 10], upper_thresholds=[66]),
+            {"size<=10": lambda v: v <= 10, "size<=33": lambda v: v <= 33,
+             "size>=66": lambda v: v >= 66},
+            None,  # open domain
         ),
         "threshold": (
             ThresholdScale("size", THRESHOLDS),

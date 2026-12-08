@@ -60,6 +60,7 @@ print(scaler.transform(pd.DataFrame({"color": ["green"]})).tolist())  # [[False,
 | `OrdinalScale("size", levels, mode="ge")` | `size>=l` for every level *l* ≤ *v* (`"le"` and `"exact"` also available) |
 | `ThresholdScale("bpm", thresholds=[100, 150])` | `bpm>=t` for every threshold *t* ≤ *v* |
 | `InterordinalScale("size", levels)` | both `size<=l` and `size>=l` |
+| `BiordinalScale("rating", lower=[...], upper=[...])` | `rating<=l` for lower levels *l* ≥ *v*, `rating>=u` for upper levels *u* ≤ *v* (see [below](#biordinal-scales)) |
 | `GeneralScale("pH", mapping={...})` | any explicit value → set-of-attributes mapping |
 
 ```python
@@ -74,6 +75,43 @@ GeneralScale(
     },
 )
 InterordinalScale("size", levels=["S", "M", "L"])
+```
+
+### Biordinal scales
+
+A biordinal scale (Ganter and Wille) splits ordered values into a lower part
+and an upper part, such as "bad, poor" and "good, excellent". The lower part
+gets `<=` attributes and the upper part `>=` attributes, so a lower value
+never shares an attribute with an upper value:
+
+```python
+from conceptflow.preprocessing import BiordinalScale
+
+ratings = pd.DataFrame({"rating": ["bad", "poor", "good", "excellent"]})
+scale = BiordinalScale("rating", lower=["bad", "poor"], upper=["good", "excellent"])
+scaled = ConceptualScaler(scales=[scale], output="dataframe").fit_transform(ratings)
+print(list(scaled.columns))  # ['rating<=bad', 'rating<=poor', 'rating>=good', 'rating>=excellent']
+print(scaled.iloc[1].tolist())  # [False, True, False, False]
+```
+
+Values between the two parts get no attribute, which suits the neutral
+middle of a Likert scale. Give all levels in order with `levels=`, or use
+numeric cut points with `lower_thresholds=` and `upper_thresholds=`. Name
+the attributes yourself with `names=`, keyed by level or cut point:
+
+```python
+answers = pd.DataFrame({"answer": [1, 2, 3, 4, 5]})
+
+by_levels = BiordinalScale("answer", levels=[1, 2, 3, 4, 5], lower=[1, 2], upper=[4, 5])
+print(by_levels.binary_attributes(None))  # ['answer<=1', 'answer<=2', 'answer>=4', 'answer>=5']
+
+by_cut_points = BiordinalScale(
+    "answer", lower_thresholds=[2], upper_thresholds=[4],
+    names={2: "disagrees", 4: "agrees"},
+)
+scaled = ConceptualScaler(scales=[by_cut_points], output="dataframe").fit_transform(answers)
+print(scaled["disagrees"].tolist())  # [True, True, False, False, False]
+print(scaled["agrees"].tolist())  # [False, False, False, True, True]
 ```
 
 Choosing scales automatically is an open research question (several scalings

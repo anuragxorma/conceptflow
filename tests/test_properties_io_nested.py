@@ -48,6 +48,7 @@ from conceptflow.io import (  # noqa: E402
     write_json,
 )
 from conceptflow.preprocessing import (  # noqa: E402
+    BiordinalScale,
     ContranominalScale,
     NominalScale,
     OrdinalScale,
@@ -256,6 +257,22 @@ LEVEL_SCALES = [
     [ContranominalScale("shape")],
     [OrdinalScale("grade", ["low", "mid", "high"])],
 ]
+# The deepest level is drawn from these (None keeps LEVEL_SCALES), so
+# biordinal scales are nested too.
+LAST_LEVEL_SCALES = [
+    None,
+    [BiordinalScale("grade", levels=["low", "mid", "high"], lower=["low"], upper=["high"])],
+    [BiordinalScale("size", lower_thresholds=[20, 33], upper_thresholds=[66])],
+]
+
+
+def level_scales(depth, last):
+    """The first ``depth`` levels; the deepest is ``last`` if its column is free."""
+    above = LEVEL_SCALES[: depth - 1]
+    used = {scale.source_attribute for scales in above for scale in scales}
+    if last is None or last[0].source_attribute in used:
+        return LEVEL_SCALES[:depth]
+    return above + [last]
 
 
 @st.composite
@@ -317,11 +334,11 @@ def walk(nodes, level, path, contexts, labels):
 
 
 @settings(max_examples=25)
-@given(many_valued_data(), st.integers(2, 4))
-def test_every_nested_level_is_one_nested_diagram(data, depth):
+@given(many_valued_data(), st.integers(2, 4), st.sampled_from(LAST_LEVEL_SCALES))
+def test_every_nested_level_is_one_nested_diagram(data, depth, last):
     from conceptflow.preprocessing import ConceptualScaler
 
-    levels = LEVEL_SCALES[:depth]
+    levels = level_scales(depth, last)
     builder = ExplorationBuilder(ManyValuedContext.from_dataframe(data))
     root = builder.root("root", levels[0])
     expand_everything(builder, root, levels)
@@ -361,9 +378,9 @@ def check_drawn_like_the_preview(view):
 
 
 @settings(max_examples=25)
-@given(many_valued_data(), st.integers(2, 4))
-def test_entered_views_are_drawn_like_their_previews(data, depth):
-    levels = LEVEL_SCALES[:depth]
+@given(many_valued_data(), st.integers(2, 4), st.sampled_from(LAST_LEVEL_SCALES))
+def test_entered_views_are_drawn_like_their_previews(data, depth, last):
+    levels = level_scales(depth, last)
     builder = ExplorationBuilder(ManyValuedContext.from_dataframe(data))
     root = builder.root("root", levels[0])
     expand_everything(builder, root, levels)

@@ -396,6 +396,54 @@ def test_ordinal_and_interordinal_scales_match_their_relations(seed):
         assert scaled[f"v>={k}"].tolist() == [v >= k for v in values]
 
 
+@pytest.mark.parametrize(("n", "m", "neutral"), [(1, 1, 0), (2, 3, 0), (3, 2, 1), (4, 4, 2)])
+def test_biordinal_scale_is_the_textbook_scale(n, m, neutral):
+    """
+    Ganter & Wille's biordinal scale M_{n,m} on {1, ..., n+m}: g has the
+    attribute j iff g <= j <= n or n < j <= g. Its lattice is two chains of
+    n and m concepts between the top and the bottom. Neutral values in the
+    middle get no attribute and change neither.
+    """
+    import pandas as pd
+
+    from conceptflow.preprocessing import BiordinalScale, ConceptualScaler
+
+    lower = list(range(1, n + 1))
+    middle = [f"neutral{i}" for i in range(neutral)]
+    upper = list(range(n + 1, n + m + 1))
+    levels = lower + middle + upper
+    data = pd.DataFrame({"v": levels}, index=[f"g{v}" for v in levels])
+    scaled = ConceptualScaler(
+        scales=[BiordinalScale("v", levels=levels, lower=lower, upper=upper)],
+        output="context",
+    ).fit_transform(data)
+
+    expected = np.array(
+        [[(g in lower and g <= j) for j in lower]
+         + [(g in upper and g >= j) for j in upper] for g in levels]
+    )
+    np.testing.assert_array_equal(scaled.incidence, expected)
+    assert scaled.attributes == tuple(
+        [f"v<={j}" for j in lower] + [f"v>={j}" for j in upper]
+    )
+
+    lattice = ConceptLattice.from_context(scaled)
+    assert len(lattice.concepts) == n + m + 2
+    top, bottom = lattice.top(), lattice.bottom()
+    lower_ids = {scaled.attributes.index(f"v<={j}") for j in lower}
+    middle_concepts = [c for c in lattice.concepts if c not in (top, bottom)]
+    lower_chain = [c for c in middle_concepts if c.intent <= lower_ids]
+    upper_chain = [c for c in middle_concepts if not c.intent & lower_ids]
+    assert (len(lower_chain), len(upper_chain)) == (n, m)
+    for chain in (lower_chain, upper_chain):
+        for a in chain:
+            for b in chain:
+                assert a.extent <= b.extent or b.extent <= a.extent
+    for a in lower_chain:
+        for b in upper_chain:
+            assert not a.extent & b.extent
+
+
 # ---------------------------------------------------------------------------
 # Order indices and scale-measures, from their definitions
 # ---------------------------------------------------------------------------

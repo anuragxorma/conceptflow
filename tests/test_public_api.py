@@ -18,6 +18,7 @@ def test_top_level_public_api_exports_core_objects():
 
 def test_preprocessing_public_api_imports():
     from conceptflow.preprocessing import (
+        BiordinalScale,
         ConceptualScaler,
         ContranominalScale,
         DichotomicScale,
@@ -37,6 +38,7 @@ def test_preprocessing_public_api_imports():
     assert OrdinalScale is not None
     assert ThresholdScale is not None
     assert InterordinalScale is not None
+    assert BiordinalScale is not None
     assert GeneralScale is not None
 
 

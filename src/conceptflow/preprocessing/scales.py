@@ -25,6 +25,10 @@ For example:
 - A numeric attribute such as "price" may be transformed using thresholds:
     price>=10, price>=20, price>=50
 
+- A rating with levels [bad, poor, good, excellent] may be split into a
+  lower and an upper part with a biordinal scale:
+    rating<=bad, rating<=poor, rating>=good, rating>=excellent
+
 Why this module exists
 ----------------------
 Many-valued data is not directly usable as a formal context.
@@ -47,6 +51,7 @@ The general architectural idea is consistent with standard FCA practice:
 
 from __future__ import annotations
 
+import math
 import numbers
 from abc import ABC, abstractmethod
 from typing import Any
@@ -444,6 +449,229 @@ class InterordinalScale(Scale):
             encoding[f"{self.source_attribute}>={level}"] = value_rank >= level_rank
 
         return encoding
+
+
+class BiordinalScale(Scale):
+    """
+    Biordinal scale for ordered values with a lower and an upper part.
+
+    Ganter and Wille's biordinal scale splits an ordered set of values into
+    a lower part, described by ``attr<=v`` attributes, and an upper part,
+    described by ``attr>=v`` attributes. Typical examples are ratings such
+    as "bad, poor | good, excellent" or Likert answers: a value in the
+    lower part never gets an upper attribute and vice versa.
+
+    Values between the two parts get no attribute at all, as the neutral
+    middle of a Likert scale ("neither agree nor disagree") needs. The
+    textbook scale has no such values; give every level to ``lower`` or
+    ``upper`` to get it exactly.
+
+    The scale has two forms.
+
+    Listed levels::
+
+        BiordinalScale("answer", lower=["bad", "poor"], upper=["good", "excellent"])
+        # answer<=bad, answer<=poor, answer>=good, answer>=excellent
+
+        BiordinalScale("PAIAB", levels=[1, 2, 3, 4, 5], lower=[1, 2], upper=[4, 5])
+        # PAIAB<=1, PAIAB<=2, PAIAB>=4, PAIAB>=5; the value 3 gets nothing
+
+    Numeric cut points::
+
+        BiordinalScale("PAIAB", lower_thresholds=[2], upper_thresholds=[4])
+        # PAIAB<=2 for values up to 2, PAIAB>=4 for values from 4
+
+    Parameters
+    ----------
+    source_attribute:
+        Attribute to scale.
+
+    levels:
+        Every value the attribute can take, from lowest to highest. Defaults
+        to ``lower + upper``.
+
+    lower:
+        Levels that get an ``attr<=v`` attribute. A value has ``attr<=v``
+        if it is at most ``v``.
+
+    upper:
+        Levels that get an ``attr>=v`` attribute. A value has ``attr>=v``
+        if it is at least ``v``. Every level in ``upper`` must come after
+        every level in ``lower``.
+
+    lower_thresholds, upper_thresholds:
+        Instead of ``levels``, ``lower`` and ``upper``: numbers for numeric
+        values. Every lower threshold must be smaller than every upper
+        threshold.
+
+    names:
+        Optional names for some or all attributes, keyed by the level or
+        threshold, e.g. ``{2: "PAIAB low", 4: "PAIAB high"}``. Attributes
+        without a name are called ``attr<=v`` or ``attr>=v``.
+    """
+
+    def __init__(
+        self,
+        source_attribute: str | int,
+        *,
+        levels: list[Any] | None = None,
+        lower: list[Any] | None = None,
+        upper: list[Any] | None = None,
+        lower_thresholds: list[float] | None = None,
+        upper_thresholds: list[float] | None = None,
+        names: dict[Any, str] | None = None,
+    ) -> None:
+        super().__init__(source_attribute)
+
+        by_levels = levels is not None or lower is not None or upper is not None
+        by_thresholds = lower_thresholds is not None or upper_thresholds is not None
+        if by_levels and by_thresholds:
+            raise ValueError(
+                "BiordinalScale takes either levels, lower and upper, or "
+                "lower_thresholds and upper_thresholds, not both."
+            )
+
+        if by_thresholds:
+            self._numeric = True
+            self.levels = None
+            lower_cuts = _biordinal_thresholds(lower_thresholds, "lower_thresholds")
+            upper_cuts = _biordinal_thresholds(upper_thresholds, "upper_thresholds")
+            if lower_cuts[-1] >= upper_cuts[0]:
+                raise ValueError(
+                    "Every lower threshold must be smaller than every upper "
+                    f"threshold, but {lower_cuts[-1]!r} >= {upper_cuts[0]!r}."
+                )
+            self._rank = None
+        else:
+            self._numeric = False
+            lower = _biordinal_list(lower, "lower")
+            upper = _biordinal_list(upper, "upper")
+            both = [value for value in lower if value in set(upper)]
+            if both:
+                raise ValueError(
+                    f"BiordinalScale values {both} are in both lower and upper."
+                )
+            if levels is None:
+                levels = lower + upper
+            elif not levels:
+                raise ValueError("BiordinalScale levels must not be empty.")
+            if len(set(levels)) != len(levels):
+                raise ValueError("BiordinalScale levels must be unique.")
+            self.levels = list(levels)
+            self._rank = {level: i for i, level in enumerate(self.levels)}
+
+            for part, values in (("lower", lower), ("upper", upper)):
+                outside = [value for value in values if value not in self._rank]
+                if outside:
+                    raise ValueError(
+                        f"BiordinalScale {part} values {outside} are not in "
+                        f"levels {self.levels}."
+                    )
+            lower_cuts = sorted(lower, key=self._rank.__getitem__)
+            upper_cuts = sorted(upper, key=self._rank.__getitem__)
+            if self._rank[lower_cuts[-1]] >= self._rank[upper_cuts[0]]:
+                raise ValueError(
+                    "Every upper level must come after every lower level, but "
+                    f"{upper_cuts[0]!r} does not come after {lower_cuts[-1]!r}."
+                )
+
+        self.lower = lower_cuts
+        self.upper = upper_cuts
+        self.lower_thresholds = lower_cuts if self._numeric else None
+        self.upper_thresholds = upper_cuts if self._numeric else None
+        self.names = dict(names) if names is not None else None
+        self._lower_names, self._upper_names = self._attribute_names()
+
+    def _attribute_names(self) -> tuple[list[str], list[str]]:
+        names = self.names or {}
+        cuts = set(self.lower) | set(self.upper)
+        unknown = [key for key in names if key not in cuts]
+        if unknown:
+            raise ValueError(
+                f"BiordinalScale names has keys {unknown} that are not lower "
+                f"or upper values; these are {self.lower + self.upper}."
+            )
+        for name in names.values():
+            if not isinstance(name, str) or not name:
+                raise ValueError(
+                    f"BiordinalScale names must be non-empty strings, got {name!r}."
+                )
+
+        lower_names = [
+            names.get(cut, f"{self.source_attribute}<={cut}") for cut in self.lower
+        ]
+        upper_names = [
+            names.get(cut, f"{self.source_attribute}>={cut}") for cut in self.upper
+        ]
+        every_name = lower_names + upper_names
+        if len(set(every_name)) != len(every_name):
+            duplicates = sorted({name for name in every_name if every_name.count(name) > 1})
+            raise ValueError(f"BiordinalScale attribute names repeat: {duplicates}.")
+        return lower_names, upper_names
+
+    def binary_attributes(self, mvc) -> list[str]:
+        return self._lower_names + self._upper_names
+
+    def domain(self, mvc) -> list[Any] | None:
+        return None if self._numeric else list(self.levels)
+
+    def encode_value(self, value: Any, mvc) -> dict[str, bool]:
+        if self._numeric:
+            try:
+                lower = [bool(value <= cut) for cut in self.lower]
+                upper = [bool(value >= cut) for cut in self.upper]
+            except TypeError as exc:
+                raise TypeError(
+                    f'Value {value!r} for attribute "{self.source_attribute}" '
+                    "cannot be compared with numeric thresholds."
+                ) from exc
+        else:
+            if value not in self._rank:
+                raise ValueError(
+                    f"Value {value!r} is not part of the declared levels "
+                    f'for attribute "{self.source_attribute}".'
+                )
+            rank = self._rank[value]
+            lower = [rank <= self._rank[cut] for cut in self.lower]
+            upper = [rank >= self._rank[cut] for cut in self.upper]
+
+        return {
+            **dict(zip(self._lower_names, lower)),
+            **dict(zip(self._upper_names, upper)),
+        }
+
+
+def _biordinal_list(values: list[Any] | None, name: str) -> list[Any]:
+    if values is None or not list(values):
+        raise ValueError(
+            f"BiordinalScale requires a non-empty {name} list (use OrdinalScale "
+            "for a scale in one direction only)."
+        )
+    values = list(values)
+    if len(set(values)) != len(values):
+        raise ValueError(f"BiordinalScale {name} values must be unique.")
+    return values
+
+
+def _biordinal_thresholds(values: list[float] | None, name: str) -> list[float]:
+    if values is None or not list(values):
+        raise ValueError(
+            f"BiordinalScale requires a non-empty {name} list (use ThresholdScale "
+            "for a scale in one direction only)."
+        )
+    values = list(values)
+    for value in values:
+        if (
+            not isinstance(value, numbers.Real)
+            or isinstance(value, bool)
+            or not math.isfinite(value)
+        ):
+            raise ValueError(
+                f"BiordinalScale {name} must be finite numbers, got {value!r}."
+            )
+    if len(set(values)) != len(values):
+        raise ValueError(f"BiordinalScale {name} must be unique.")
+    return sorted(values)
 
 
 class GeneralScale(Scale):

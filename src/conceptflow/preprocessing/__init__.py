@@ -1,5 +1,6 @@
 from conceptflow.preprocessing.conceptual_scaler import ConceptualScaler
 from conceptflow.preprocessing.scales import (
+    BiordinalScale,
     ContranominalScale,
     DichotomicScale,
     GeneralScale,
@@ -19,5 +20,6 @@ __all__ = [
     "OrdinalScale",
     "ThresholdScale",
     "InterordinalScale",
+    "BiordinalScale",
     "GeneralScale",
 ]
