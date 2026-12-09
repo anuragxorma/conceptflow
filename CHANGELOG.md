@@ -11,6 +11,9 @@
   scale needs. The levels can be listed (`lower=`, `upper=` and optionally
   `levels=`) or given as numeric cut points (`lower_thresholds=`,
   `upper_thresholds=`), and `names=` gives the attributes your own names.
+- **`ThresholdScale(mode=...)`:** `mode="le"` gives `attr<=t` attributes
+  instead of `attr>=t`, and `mode="both"` gives both, the interordinal
+  scale for numeric values. The default `"ge"` is unchanged.
 
 ## 0.6.3 (2026-11-24)
 

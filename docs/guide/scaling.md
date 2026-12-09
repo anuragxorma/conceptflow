@@ -58,13 +58,13 @@ print(scaler.transform(pd.DataFrame({"color": ["green"]})).tolist())  # [[False,
 | `ContranominalScale("color")` | `color!=w` for every other value *w* |
 | `DichotomicScale("minor", true_value="minor", false_value="major")` | the two values explicitly |
 | `OrdinalScale("size", levels, mode="ge")` | `size>=l` for every level *l* ≤ *v* (`"le"` and `"exact"` also available) |
-| `ThresholdScale("bpm", thresholds=[100, 150])` | `bpm>=t` for every threshold *t* ≤ *v* |
+| `ThresholdScale("bpm", thresholds=[100, 150])` | `bpm>=t` for every threshold *t* ≤ *v* (`mode="le"` gives `bpm<=t`, `mode="both"` gives both, the interordinal scale for numbers) |
 | `InterordinalScale("size", levels)` | both `size<=l` and `size>=l` |
 | `BiordinalScale("rating", lower=[...], upper=[...])` | `rating<=l` for lower levels *l* ≥ *v*, `rating>=u` for upper levels *u* ≤ *v* (see [below](#biordinal-scales)) |
 | `GeneralScale("pH", mapping={...})` | any explicit value → set-of-attributes mapping |
 
 ```python
-from conceptflow.preprocessing import GeneralScale, InterordinalScale
+from conceptflow.preprocessing import GeneralScale, InterordinalScale, ThresholdScale
 
 GeneralScale(
     "pH",
@@ -75,6 +75,7 @@ GeneralScale(
     },
 )
 InterordinalScale("size", levels=["S", "M", "L"])
+ThresholdScale("bpm", thresholds=[100, 150], mode="both")
 ```
 
 ### Biordinal scales

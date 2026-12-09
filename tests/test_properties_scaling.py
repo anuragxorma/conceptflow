@@ -127,6 +127,17 @@ def relations(table):
             {f"size>={t}": (lambda t: lambda v: v >= t)(t) for t in THRESHOLDS},
             None,  # open domain
         ),
+        "threshold le": (
+            ThresholdScale("size", THRESHOLDS, mode="le"),
+            {f"size<={t}": (lambda t: lambda v: v <= t)(t) for t in THRESHOLDS},
+            None,
+        ),
+        "threshold both": (
+            ThresholdScale("size", THRESHOLDS, mode="both"),
+            {**{f"size<={t}": (lambda t: lambda v: v <= t)(t) for t in THRESHOLDS},
+             **{f"size>={t}": (lambda t: lambda v: v >= t)(t) for t in THRESHOLDS}},
+            None,
+        ),
         "dichotomic": (
             DichotomicScale("flag"),
             {"flag=True": lambda v: v is True or v == True,  # noqa: E712

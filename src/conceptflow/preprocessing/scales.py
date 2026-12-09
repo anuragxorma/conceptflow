@@ -351,6 +351,20 @@ class ThresholdScale(Scale):
     """
     Threshold-based scale for numeric values.
 
+    Parameters
+    ----------
+    source_attribute:
+        Attribute to scale.
+
+    thresholds:
+        Cut points; their order does not matter.
+
+    mode:
+        - "ge": attributes ``attr>=t`` (default)
+        - "le": attributes ``attr<=t``
+        - "both": ``attr<=t`` and ``attr>=t`` for every threshold, the
+          interordinal scale for numeric values
+
     Example
     -------
     score = 45, thresholds = [20, 50, 80]
@@ -360,9 +374,20 @@ class ThresholdScale(Scale):
         score>=20 True
         score>=50 False
         score>=80 False
+
+    and with ``mode="le"``:
+
+        score<=20 False
+        score<=50 True
+        score<=80 True
     """
 
-    def __init__(self, source_attribute: str | int, thresholds: list[float]) -> None:
+    def __init__(
+        self,
+        source_attribute: str | int,
+        thresholds: list[float],
+        mode: str = "ge",
+    ) -> None:
         super().__init__(source_attribute)
 
         if not thresholds:
@@ -373,16 +398,33 @@ class ThresholdScale(Scale):
         if len(set(sorted_thresholds)) != len(sorted_thresholds):
             raise ValueError("ThresholdScale thresholds must be unique.")
 
+        if not isinstance(mode, str) or mode.lower() not in {"ge", "le", "both"}:
+            raise ValueError(
+                f'ThresholdScale mode must be "ge", "le" or "both", got {mode!r}.'
+            )
+
         self.thresholds = sorted_thresholds
+        self.mode = mode.lower()
+
+    def _attributes(self) -> list[tuple[str, str, float]]:
+        """(name, relation, threshold) for every binary attribute, in order."""
+        # Scales pickled before 0.7.0 have no mode: they were all "ge".
+        mode = getattr(self, "mode", "ge")
+        relations = {"ge": [">="], "le": ["<="], "both": ["<=", ">="]}[mode]
+        return [
+            (f"{self.source_attribute}{relation}{threshold}", relation, threshold)
+            for relation in relations
+            for threshold in self.thresholds
+        ]
 
     def binary_attributes(self, mvc) -> list[str]:
-        return [f"{self.source_attribute}>={threshold}" for threshold in self.thresholds]
+        return [name for name, _, _ in self._attributes()]
 
     def encode_value(self, value: Any, mvc) -> dict[str, bool]:
         try:
             return {
-                f"{self.source_attribute}>={threshold}": value >= threshold
-                for threshold in self.thresholds
+                name: value >= threshold if relation == ">=" else value <= threshold
+                for name, relation, threshold in self._attributes()
             }
         except TypeError as exc:
             raise TypeError(

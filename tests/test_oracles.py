@@ -396,6 +396,34 @@ def test_ordinal_and_interordinal_scales_match_their_relations(seed):
         assert scaled[f"v>={k}"].tolist() == [v >= k for v in values]
 
 
+@pytest.mark.parametrize("seed", range(10))
+def test_threshold_scale_modes_match_the_interordinal_scale(seed):
+    """On numbers, ThresholdScale(mode=...) is OrdinalScale/InterordinalScale."""
+    import pandas as pd
+
+    from conceptflow.preprocessing import (
+        ConceptualScaler,
+        InterordinalScale,
+        OrdinalScale,
+        ThresholdScale,
+    )
+
+    levels = [1, 2, 3, 4, 5]
+    values = np.random.default_rng(seed).choice(levels, 12).tolist()
+    data = pd.DataFrame({"v": values}, index=[f"o{i}" for i in range(12)])
+    same = {
+        "ge": OrdinalScale("v", levels, mode="ge"),
+        "le": OrdinalScale("v", levels, mode="le"),
+        "both": InterordinalScale("v", levels),
+    }
+    for mode, reference in same.items():
+        expected = ConceptualScaler(scales=[reference], output="dataframe").fit_transform(data)
+        got = ConceptualScaler(
+            scales=[ThresholdScale("v", levels[::-1], mode=mode)], output="dataframe"
+        ).fit_transform(data)
+        pd.testing.assert_frame_equal(got, expected)
+
+
 @pytest.mark.parametrize(("n", "m", "neutral"), [(1, 1, 0), (2, 3, 0), (3, 2, 1), (4, 4, 2)])
 def test_biordinal_scale_is_the_textbook_scale(n, m, neutral):
     """

@@ -161,6 +161,35 @@ def test_threshold_scale_rejects_duplicate_thresholds():
         ThresholdScale("score", thresholds=[30, 30])
 
 
+def test_threshold_scale_le_and_both_modes():
+    le = ThresholdScale("score", thresholds=[60, 30], mode="le")
+    assert le.binary_attributes(None) == ["score<=30", "score<=60"]
+    assert le.encode_value(45, None) == {"score<=30": False, "score<=60": True}
+    assert le.encode_value(30, None) == {"score<=30": True, "score<=60": True}
+
+    both = ThresholdScale("score", thresholds=[60, 30], mode="BOTH")
+    assert both.mode == "both"
+    assert both.binary_attributes(None) == ["score<=30", "score<=60", "score>=30", "score>=60"]
+    assert both.encode_value(60, None) == {
+        "score<=30": False, "score<=60": True, "score>=30": True, "score>=60": True,
+    }
+    with pytest.raises(TypeError, match="numeric thresholds"):
+        both.encode_value("high", None)
+
+
+@pytest.mark.parametrize("mode", ["gt", "", None, 1, "exact"])
+def test_threshold_scale_rejects_unknown_modes(mode):
+    with pytest.raises(ValueError, match="mode"):
+        ThresholdScale("score", thresholds=[30], mode=mode)
+
+
+def test_threshold_scale_pickled_without_a_mode_is_ge():
+    scale = ThresholdScale("score", thresholds=[30])
+    del scale.mode  # as pickled by ConceptFlow 0.6
+    assert scale.binary_attributes(None) == ["score>=30"]
+    assert scale.encode_value(45, None) == {"score>=30": True}
+
+
 def test_interordinal_scale_binary_attributes():
     mvc = make_context()
     scale = InterordinalScale("risk", levels=["low", "medium", "high"])
