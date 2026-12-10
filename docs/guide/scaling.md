@@ -115,6 +115,25 @@ print(scaled["disagrees"].tolist())  # [True, True, False, False, False]
 print(scaled["agrees"].tolist())  # [False, False, False, True, True]
 ```
 
+### Thresholds from the data
+
+`ThresholdScale.from_quantiles` takes the thresholds from the data, as
+quantiles of the column's values. They are computed when the scaler is
+fitted, so in a Pipeline they come from the training data only, and
+`transform` reuses them:
+
+```python
+scores = pd.DataFrame({"score": [12, 20, 35, 41, 50, 63, 77, 90]})
+quartiles = ThresholdScale.from_quantiles("score", [0.25, 0.5, 0.75], method="inverted_cdf")
+scaler = ConceptualScaler(scales=[quartiles]).fit(scores)
+print(list(scaler.get_feature_names_out()))  # ['score>=20', 'score>=41', 'score>=63']
+```
+
+`method` is passed to `numpy.quantile`: the default `"linear"` can give
+thresholds between two values of the data (such as `score>=45.5`), while
+`"inverted_cdf"` and `"nearest"` always pick values of the data. `mode`
+works as for `ThresholdScale`.
+
 Choosing scales automatically is an open research question (several scalings
 of the same attribute can all be sensible), so ConceptFlow does not guess.
 

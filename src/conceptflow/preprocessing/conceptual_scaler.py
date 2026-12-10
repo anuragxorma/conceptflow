@@ -119,6 +119,10 @@ class ConceptualScaler(TransformerMixin, BaseEstimator):
             for scale in scales:
                 self._check_no_missing(mvc, scale.source_attribute)
 
+        # Scales that take something from the training data (quantile
+        # thresholds) are copied with it fixed, so transform reuses it.
+        scales = [scale._fitted_to(mvc) for scale in scales]
+
         self.input_context_ = mvc
         self.scales_ = scales
         # input_features is checked by name only after a fit on a

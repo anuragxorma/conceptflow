@@ -34,8 +34,12 @@ from conceptflow.preprocessing import (  # noqa: E402
     ThresholdScale,
 )
 
+# Quantile thresholds of tiny tables often coincide; that warning is tested in test_scales.
+pytestmark = pytest.mark.filterwarnings("ignore:Quantiles .* give only:UserWarning")
+
 LEVELS = ["low", "mid", "high"]
 THRESHOLDS = [33, 66]
+QUANTILES = [0.25, 0.5, 0.9]
 MISSING = [None, np.nan, pd.NA, "?"]
 GENERAL = {"red": {"warm", "bright"}, "blue": {"cold"}, "green": {"cold", "bright"}}
 
@@ -65,9 +69,17 @@ def tables(draw, missing=True):
     )
 
 
+def quantile_thresholds(table):
+    sizes = [v for v in table["size"] if not is_missing(v)]
+    if not sizes:
+        return []
+    return list(dict.fromkeys(np.quantile(np.asarray(sizes, dtype=float), QUANTILES).tolist()))
+
+
 def relations(table):
     """Each scale with its attributes and their relation to a value."""
     colors = sorted({v for v in table["color"] if not is_missing(v)}, key=str)
+    quantiles = quantile_thresholds(table) if "size" in table else []
     return {
         "nominal": (
             NominalScale("color"),
@@ -138,6 +150,12 @@ def relations(table):
              **{f"size>={t}": (lambda t: lambda v: v >= t)(t) for t in THRESHOLDS}},
             None,
         ),
+        "threshold quantiles": (
+            ThresholdScale.from_quantiles("size", QUANTILES, mode="both"),
+            {**{f"size<={t}": (lambda t: lambda v: v <= t)(t) for t in quantiles},
+             **{f"size>={t}": (lambda t: lambda v: v >= t)(t) for t in quantiles}},
+            None,
+        ),
         "dichotomic": (
             DichotomicScale("flag"),
             {"flag=True": lambda v: v is True or v == True,  # noqa: E712
@@ -184,6 +202,8 @@ def test_missing_values_are_scaled_as_documented(table, scale_name, missing):
         return
     if scale_name in ("nominal", "contranominal") and not domain:
         return  # no values at all: nothing to scale (checked elsewhere)
+    if scale_name == "threshold quantiles" and not quantile_thresholds(table):
+        return  # no values to take quantiles of (checked in test_scales)
     result = scaler.fit_transform(table)
     assert list(result.columns) == list(attributes)
     for name, holds in attributes.items():

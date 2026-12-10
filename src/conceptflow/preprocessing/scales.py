@@ -51,10 +51,14 @@ The general architectural idea is consistent with standard FCA practice:
 
 from __future__ import annotations
 
+import copy
 import math
 import numbers
+import warnings
 from abc import ABC, abstractmethod
 from typing import Any
+
+import numpy as np
 
 
 class UnknownValueError(ValueError):
@@ -115,6 +119,16 @@ class Scale(ABC):
         attributes a missing value must or cannot have.
         """
         return None
+
+    def _fitted_to(self, mvc) -> Scale:
+        """
+        The scale ConceptualScaler uses after fitting on ``mvc``.
+
+        A scale whose attributes depend on the training data (e.g. quantile
+        thresholds) returns a copy with them fixed; the scale itself is not
+        changed, as scikit-learn requires. Most scales return themselves.
+        """
+        return self
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(source_attribute={self.source_attribute!r})"
@@ -380,6 +394,9 @@ class ThresholdScale(Scale):
         score<=20 False
         score<=50 True
         score<=80 True
+
+    ``ThresholdScale.from_quantiles("score", [0.25, 0.5, 0.75])`` takes the
+    thresholds from the data instead, when ConceptualScaler is fitted.
     """
 
     def __init__(
@@ -405,8 +422,84 @@ class ThresholdScale(Scale):
 
         self.thresholds = sorted_thresholds
         self.mode = mode.lower()
+        self.quantiles = None
+        self.method = None
 
-    def _attributes(self) -> list[tuple[str, str, float]]:
+    @classmethod
+    def from_quantiles(
+        cls,
+        source_attribute: str | int,
+        quantiles: list[float],
+        mode: str = "ge",
+        method: str = "linear",
+    ) -> ThresholdScale:
+        """
+        A threshold scale whose thresholds are quantiles of the training data.
+
+        The thresholds are computed when ConceptualScaler is fitted, from the
+        values of the column that are not missing, so in a Pipeline they come
+        from the training data only and ``transform`` reuses them.
+
+        Parameters
+        ----------
+        source_attribute:
+            Attribute to scale; its values must be numbers.
+
+        quantiles:
+            Numbers between 0 and 1, e.g. ``[0.25, 0.5, 0.75]`` for the
+            quartiles.
+
+        mode:
+            "ge", "le" or "both", as for ThresholdScale.
+
+        method:
+            How a quantile between two values is chosen, passed to
+            ``numpy.quantile``. The default "linear" can give thresholds
+            that are not values of the data, such as 2.5; "inverted_cdf"
+            and "nearest" always give values of the data.
+
+        Thresholds that coincide (e.g. when many values are equal) are kept
+        once, with a warning, so there can be fewer thresholds than
+        quantiles.
+        """
+        if quantiles is None or len(quantiles) == 0:
+            raise ValueError("from_quantiles requires a non-empty list of quantiles.")
+        quantiles = list(quantiles)
+        for quantile in quantiles:
+            if (
+                not isinstance(quantile, numbers.Real)
+                or isinstance(quantile, bool)
+                or not 0 <= quantile <= 1
+            ):
+                raise ValueError(
+                    f"Quantiles must be numbers between 0 and 1, got {quantile!r}."
+                )
+        if len(set(quantiles)) != len(quantiles):
+            raise ValueError("Quantiles must be unique.")
+        try:
+            np.quantile([0.0, 1.0], 0.5, method=method)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Unknown quantile method {method!r}.") from exc
+
+        scale = cls(source_attribute, [0], mode=mode)
+        scale.thresholds = None
+        scale.quantiles = sorted(float(q) for q in quantiles)
+        scale.method = method
+        return scale
+
+    def _thresholds(self, mvc) -> list[float]:
+        if self.thresholds is not None:
+            return self.thresholds
+        return _quantile_thresholds(self, mvc)
+
+    def _fitted_to(self, mvc) -> ThresholdScale:
+        if self.thresholds is not None:
+            return self
+        fitted = copy.copy(self)
+        fitted.thresholds = _quantile_thresholds(self, mvc)
+        return fitted
+
+    def _attributes(self, mvc) -> list[tuple[str, str, float]]:
         """(name, relation, threshold) for every binary attribute, in order."""
         # Scales pickled before 0.7.0 have no mode: they were all "ge".
         mode = getattr(self, "mode", "ge")
@@ -414,23 +507,70 @@ class ThresholdScale(Scale):
         return [
             (f"{self.source_attribute}{relation}{threshold}", relation, threshold)
             for relation in relations
-            for threshold in self.thresholds
+            for threshold in self._thresholds(mvc)
         ]
 
     def binary_attributes(self, mvc) -> list[str]:
-        return [name for name, _, _ in self._attributes()]
+        return [name for name, _, _ in self._attributes(mvc)]
 
     def encode_value(self, value: Any, mvc) -> dict[str, bool]:
         try:
             return {
                 name: value >= threshold if relation == ">=" else value <= threshold
-                for name, relation, threshold in self._attributes()
+                for name, relation, threshold in self._attributes(mvc)
             }
         except TypeError as exc:
             raise TypeError(
                 f'Value {value!r} for attribute "{self.source_attribute}" '
                 "cannot be compared with numeric thresholds."
             ) from exc
+
+
+def _quantile_thresholds(scale: ThresholdScale, mvc) -> list[float]:
+    """The thresholds of a ``from_quantiles`` scale on the data of ``mvc``."""
+    from conceptflow.algorithms.enumeration import _INTERNAL_PREFIXES
+    from conceptflow.core.incomplete_context import is_missing
+
+    if mvc is None:
+        raise ValueError(
+            "This ThresholdScale takes its thresholds from data: use it in a "
+            "ConceptualScaler, or pass the data it should be fitted on."
+        )
+    values = [
+        value for value in mvc.column(scale.source_attribute).tolist()
+        if not is_missing(value)
+    ]
+    if not values:
+        raise ValueError(
+            f'Attribute "{scale.source_attribute}" has no values to compute '
+            "quantile thresholds from."
+        )
+    for value in values:
+        if not isinstance(value, numbers.Real) or isinstance(value, bool):
+            raise TypeError(
+                f'Value {value!r} for attribute "{scale.source_attribute}" is '
+                "not a number, so quantile thresholds cannot be computed."
+            )
+
+    computed = np.quantile(np.asarray(values, dtype=float), scale.quantiles,
+                           method=scale.method)
+    integers = all(isinstance(value, numbers.Integral) for value in values)
+    thresholds: list[float] = []
+    for threshold in computed.tolist():
+        if integers and float(threshold).is_integer():
+            threshold = int(threshold)
+        if threshold not in thresholds:
+            thresholds.append(threshold)
+    if len(thresholds) < len(scale.quantiles):
+        warnings.warn(
+            f'Quantiles {scale.quantiles} of attribute "{scale.source_attribute}" '
+            f"give only {len(thresholds)} different "
+            f"threshold{'s' if len(thresholds) > 1 else ''} {thresholds}, "
+            "because many values are equal; each is used once.",
+            UserWarning,
+            skip_file_prefixes=_INTERNAL_PREFIXES,
+        )
+    return thresholds
 
 
 class InterordinalScale(Scale):

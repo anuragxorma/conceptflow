@@ -14,6 +14,11 @@
 - **`ThresholdScale(mode=...)`:** `mode="le"` gives `attr<=t` attributes
   instead of `attr>=t`, and `mode="both"` gives both, the interordinal
   scale for numeric values. The default `"ge"` is unchanged.
+- **`ThresholdScale.from_quantiles(attr, quantiles)`:** thresholds taken
+  from the data, as quantiles of the column (e.g. `[0.25, 0.5, 0.75]` for
+  the quartiles). They are computed when `ConceptualScaler` is fitted, so
+  in a Pipeline they come from the training data only; the scale passed in
+  is not changed.
 
 ## 0.6.3 (2026-11-24)
 

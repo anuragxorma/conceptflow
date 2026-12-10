@@ -263,6 +263,7 @@ LAST_LEVEL_SCALES = [
     None,
     [BiordinalScale("grade", levels=["low", "mid", "high"], lower=["low"], upper=["high"])],
     [BiordinalScale("size", lower_thresholds=[20, 33], upper_thresholds=[66])],
+    [ThresholdScale.from_quantiles("size", [0.5], mode="le")],
 ]
 
 

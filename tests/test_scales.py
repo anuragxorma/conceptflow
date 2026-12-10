@@ -393,3 +393,108 @@ def test_biordinal_scale_survives_pickling_and_cloning():
     refitted = clone(scaler).fit(data)
     np.testing.assert_array_equal(refitted.transform(data), scaler.transform(data))
     assert list(refitted.get_feature_names_out()) == ["v<=1", "v>=3", "v top"]
+
+
+# ---------------------------------------------------------------------------
+# ThresholdScale.from_quantiles
+# ---------------------------------------------------------------------------
+
+
+def test_quantile_thresholds_come_from_the_training_data():
+    from conceptflow.preprocessing import ConceptualScaler
+
+    train = pd.DataFrame({"x": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]})
+    scale = ThresholdScale.from_quantiles("x", [0.75, 0.25, 0.5])
+    scaler = ConceptualScaler(scales=[scale], output="dataframe").fit(train)
+
+    expected = np.quantile(train["x"], [0.25, 0.5, 0.75]).tolist()
+    assert scaler.scales_[0].thresholds == expected
+    assert list(scaler.get_feature_names_out()) == [f"x>={t}" for t in expected]
+    # The scale passed in is not changed by fitting.
+    assert scale.thresholds is None
+    assert scale.quantiles == [0.25, 0.5, 0.75]
+
+    test = pd.DataFrame({"x": [0.0, 5.0, 100.0]})
+    assert scaler.transform(test).values.tolist() == [
+        [False, False, False], [True, True, False], [True, True, True],
+    ]
+
+
+def test_quantile_thresholds_skip_missing_values_and_keep_integers():
+    from conceptflow.preprocessing import ConceptualScaler
+
+    data = pd.DataFrame({"x": [1, None, 2, 3, "?", 4, 5]}, dtype=object)
+    scaler = ConceptualScaler(
+        scales=[ThresholdScale.from_quantiles("x", [0.5], mode="both")],
+        output="dataframe",
+        missing="false",
+    ).fit(data)
+    assert list(scaler.get_feature_names_out()) == ["x<=3", "x>=3"]
+
+    nearest = ConceptualScaler(
+        scales=[ThresholdScale.from_quantiles("x", [0.25], method="inverted_cdf")],
+        missing="false",
+    ).fit(data)
+    assert list(nearest.get_feature_names_out()) == ["x>=2"]
+
+
+def test_coinciding_quantile_thresholds_are_used_once_with_a_warning():
+    from conceptflow.preprocessing import ConceptualScaler
+
+    data = pd.DataFrame({"x": [2.0, 2.0, 2.0, 2.0, 9.0]})
+    with pytest.warns(UserWarning, match="only 1 different threshold "):
+        scaler = ConceptualScaler(
+            scales=[ThresholdScale.from_quantiles("x", [0.25, 0.5])]
+        ).fit(data)
+    assert list(scaler.get_feature_names_out()) == ["x>=2.0"]
+
+
+def test_quantile_scales_in_a_pipeline_survive_cloning_and_pickling():
+    import pickle
+
+    from sklearn.base import clone
+
+    from conceptflow.preprocessing import ConceptualScaler
+
+    data = pd.DataFrame({"x": [3, 1, 4, 1, 5, 9, 2, 6]})
+    scaler = ConceptualScaler(
+        scales=[ThresholdScale.from_quantiles("x", [1 / 3, 2 / 3], mode="le")]
+    ).fit(data)
+    copied = pickle.loads(pickle.dumps(scaler))
+    np.testing.assert_array_equal(copied.transform(data), scaler.transform(data))
+    refitted = clone(scaler).fit(data.iloc[:4])
+    assert list(refitted.get_feature_names_out()) != list(scaler.get_feature_names_out())
+    assert scaler.scales[0].thresholds is None
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        ({"quantiles": []}, "non-empty"),
+        ({"quantiles": None}, "non-empty"),
+        ({"quantiles": [1.5]}, "between 0 and 1"),
+        ({"quantiles": [-0.1]}, "between 0 and 1"),
+        ({"quantiles": ["0.5"]}, "between 0 and 1"),
+        ({"quantiles": [True]}, "between 0 and 1"),
+        ({"quantiles": [0.5, 0.5]}, "unique"),
+        ({"quantiles": [0.5], "method": "best"}, "quantile method"),
+        ({"quantiles": [0.5], "mode": "gt"}, "mode"),
+    ],
+)
+def test_from_quantiles_rejects_bad_arguments(arguments, message):
+    with pytest.raises(ValueError, match=message):
+        ThresholdScale.from_quantiles("x", **arguments)
+
+
+def test_quantile_thresholds_need_numbers():
+    from conceptflow.preprocessing import ConceptualScaler
+
+    scale = ThresholdScale.from_quantiles("x", [0.5])
+    with pytest.raises(TypeError, match="not a number"):
+        ConceptualScaler(scales=[scale]).fit(pd.DataFrame({"x": ["a", "b"]}))
+    with pytest.raises(ValueError, match="no values"):
+        ConceptualScaler(scales=[scale], missing="false").fit(
+            pd.DataFrame({"x": [None, None]}, dtype=object)
+        )
+    with pytest.raises(ValueError, match="takes its thresholds from data"):
+        scale.binary_attributes(None)
