@@ -439,6 +439,9 @@ class ThresholdScale(Scale):
         The thresholds are computed when ConceptualScaler is fitted, from the
         values of the column that are not missing, so in a Pipeline they come
         from the training data only and ``transform`` reuses them.
+        Thresholds that coincide (e.g. when many values are equal) are kept
+        once, with a warning, so there can be fewer thresholds than
+        quantiles.
 
         Parameters
         ----------
@@ -457,10 +460,6 @@ class ThresholdScale(Scale):
             ``numpy.quantile``. The default "linear" can give thresholds
             that are not values of the data, such as 2.5; "inverted_cdf"
             and "nearest" always give values of the data.
-
-        Thresholds that coincide (e.g. when many values are equal) are kept
-        once, with a warning, so there can be fewer thresholds than
-        quantiles.
         """
         if quantiles is None or len(quantiles) == 0:
             raise ValueError("from_quantiles requires a non-empty list of quantiles.")
