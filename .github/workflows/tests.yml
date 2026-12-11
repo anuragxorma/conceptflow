@@ -26,20 +26,19 @@ jobs:
             sklearn: "latest"
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: ${{ matrix.python }}
+          enable-cache: true
       - name: Install Graphviz (for the Graphviz rendering tests)
         run: sudo apt-get update && sudo apt-get install -y graphviz
       - name: Install ConceptFlow
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+        run: uv sync --locked
       - name: Pin scikit-learn
         if: matrix.sklearn != 'latest'
-        run: pip install "scikit-learn==${{ matrix.sklearn }}"
+        run: uv pip install "scikit-learn==${{ matrix.sklearn }}"
       - name: Run the tests
-        run: pytest -q
+        run: uv run --no-sync pytest -q
 
   oldest-scikit-learn:
     # scikit-learn 1.5 is the oldest version ConceptFlow supports. Only the
@@ -49,16 +48,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.12"
-      - name: Install ConceptFlow
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e . pytest hypothesis concepts "scikit-learn==1.5.2"
+          enable-cache: true
+      - name: Install ConceptFlow without the dev group
+        run: uv sync --locked --no-default-groups
+      - name: Add the test tools and pin scikit-learn
+        run: uv pip install pytest hypothesis concepts "scikit-learn==1.5.2"
       - name: Run the tests
         run: >
-          pytest -q
+          uv run --no-sync pytest -q
           --ignore=tests/test_check_estimator.py
 
   docs:
@@ -66,15 +66,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.12"
+          enable-cache: true
       - name: Install ConceptFlow with the documentation tools
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[docs]"
+        run: uv sync --locked --no-default-groups --group docs
       - name: Build the documentation
-        run: mkdocs build --strict
+        run: uv run --no-sync mkdocs build --strict
 
   other-platforms:
     # File paths, encodings, and the native dependencies (python-sat, z3)
@@ -88,15 +87,14 @@ jobs:
         os: [macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.12"
+          enable-cache: true
       - name: Install ConceptFlow
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+        run: uv sync --locked
       - name: Run the tests
-        run: pytest -q
+        run: uv run --no-sync pytest -q
 
   package:
     # What users install, not the source tree: build the wheel and the sdist,
@@ -107,25 +105,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.12"
+          enable-cache: true
       - name: Build and check the distributions
         run: |
-          python -m pip install --upgrade pip build twine
-          python -m build
-          python -m twine check --strict dist/*
-          echo "VERSION=$(python -c "exec(open('src/conceptflow/_version.py').read()); print(__version__)")" >> "$GITHUB_ENV"
+          uv build
+          uvx twine check --strict dist/*
+          echo "VERSION=$(uv version --short)" >> "$GITHUB_ENV"
       - name: Install and test the wheel
         run: |
-          python -m venv "$RUNNER_TEMP/wheel-env"
-          "$RUNNER_TEMP/wheel-env/bin/pip" install dist/*.whl
+          uv venv "$RUNNER_TEMP/wheel-env"
+          uv pip install --python "$RUNNER_TEMP/wheel-env/bin/python" dist/*.whl
           cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/wheel-env/bin/python" -I "$GITHUB_WORKSPACE/.github/scripts/smoke_test_installed.py" "$VERSION"
       - name: Install and test the sdist
         run: |
-          python -m venv "$RUNNER_TEMP/sdist-env"
-          "$RUNNER_TEMP/sdist-env/bin/pip" install dist/*.tar.gz
+          uv venv "$RUNNER_TEMP/sdist-env"
+          uv pip install --python "$RUNNER_TEMP/sdist-env/bin/python" dist/*.tar.gz
           cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/sdist-env/bin/python" -I "$GITHUB_WORKSPACE/.github/scripts/smoke_test_installed.py" "$VERSION"
 
@@ -136,26 +134,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.12"
+          enable-cache: true
       - name: Install ConceptFlow, Playwright and Firefox
         run: |
-          python -m pip install --upgrade pip
-          pip install -e . pytest playwright
-          playwright install --with-deps firefox
+          uv sync --locked
+          uv pip install playwright
+          uv run --no-sync playwright install --with-deps firefox
       - name: Run the browser tests
         env:
           CONCEPTFLOW_BROWSER_TESTS: required
-        run: pytest -q tests/test_browser.py
+        run: uv run --no-sync pytest -q tests/test_browser.py
 
   lint:
     name: Lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.12"
-      - run: pip install ruff
-      - run: ruff check src tests examples benchmarks .github/scripts
+          enable-cache: true
+      - name: Install ConceptFlow
+        run: uv sync --locked
+      # The ruff version from uv.lock, so CI and `uv run ruff` agree.
+      - name: Lint
+        run: uv run --no-sync ruff check src tests examples benchmarks .github/scripts

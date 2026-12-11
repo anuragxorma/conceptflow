@@ -11,7 +11,19 @@ fits into the scientific Python stack. Its machine-learning parts are proper
 estimator checks.
 
 ```bash
+# uv (recommended), inside an existing uv project
+uv add conceptflow
+```
+
+```bash
+# pip
 pip install conceptflow
+```
+
+```bash
+# from source
+git clone https://github.com/anuragxorma/conceptflow.git
+cd conceptflow && uv sync
 ```
 
 Requires Python 3.12 or newer.
@@ -98,8 +110,8 @@ The sources are in [`docs/`](https://github.com/anuragxorma/conceptflow/tree/mai
 To build the documentation site locally (with the API reference):
 
 ```bash
-pip install -e ".[docs]"
-mkdocs serve
+uv sync --group docs
+uv run mkdocs serve
 ```
 
 Runnable examples, including a full case study, are in

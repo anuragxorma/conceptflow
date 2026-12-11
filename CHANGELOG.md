@@ -20,6 +20,17 @@
   in a Pipeline they come from the training data only; the scale passed in
   is not changed.
 
+### Changed
+
+- **Building and installing the project uses uv:** the wheel and sdist are
+  built with `uv_build`, the repository ships a `uv.lock`, and the
+  development environment comes from `uv sync` (plus
+  `uv sync --group docs` for the documentation tools) instead of
+  `pip install -e ".[dev,docs]"`. Installing ConceptFlow itself is
+  unchanged (`pip install conceptflow`). Because the version now comes
+  from the package metadata, importing ConceptFlow needs the package to be
+  installed.
+
 ### Deprecated
 
 These keep working in 0.7.x with a `DeprecationWarning` and will raise an
