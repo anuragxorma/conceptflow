@@ -84,7 +84,15 @@ version = { attr = "conceptflow._version.__version__" }
 testpaths = ["tests"]
 pythonpath = ["src"]
 # scikit-mine (dim-flux -> fcapy -> scikit-mine) still imports numpy.core.
-filterwarnings = ["ignore:numpy.core:DeprecationWarning:skmine"]
+filterwarnings = [
+    "ignore:numpy.core:DeprecationWarning:skmine",
+    # ConceptFlow itself must not use what it deprecates (tests of the
+    # deprecations catch these with pytest.warns).
+    "error:Comparing concepts:DeprecationWarning",
+    "error:Passing a single string:DeprecationWarning",
+    "error:ThresholdScale threshold:DeprecationWarning",
+    "error:The include_bottom:DeprecationWarning",
+]
 markers = ["browser: interactive pages in headless Firefox (needs Playwright)"]
 
 [tool.ruff]

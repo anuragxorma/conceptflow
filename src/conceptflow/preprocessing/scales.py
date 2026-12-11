@@ -60,6 +60,8 @@ from typing import Any
 
 import numpy as np
 
+from conceptflow._deprecation import NEXT_REMOVAL, warn_deprecated_usage
+
 
 class UnknownValueError(ValueError):
     """A value outside the vocabulary a scale was fitted on."""
@@ -410,6 +412,16 @@ class ThresholdScale(Scale):
         if not thresholds:
             raise ValueError("ThresholdScale requires a non-empty list of thresholds.")
 
+        for threshold in thresholds:
+            if isinstance(threshold, (str, bytes, bool)) or _is_nan(threshold):
+                warn_deprecated_usage(
+                    f"ThresholdScale threshold {threshold!r} is deprecated: thresholds "
+                    "must be numbers (or other values ordered like numbers, such as "
+                    "dates). Strings are compared letter by letter (\"10\" < \"9\"), "
+                    "booleans are not thresholds, and no value is >= NaN. Such "
+                    f"thresholds will raise a ValueError in ConceptFlow {NEXT_REMOVAL}."
+                )
+
         sorted_thresholds = sorted(thresholds)
 
         if len(set(sorted_thresholds)) != len(sorted_thresholds):
@@ -523,6 +535,13 @@ class ThresholdScale(Scale):
                 f'Value {value!r} for attribute "{self.source_attribute}" '
                 "cannot be compared with numeric thresholds."
             ) from exc
+
+
+def _is_nan(value: Any) -> bool:
+    try:
+        return bool(value != value)
+    except (TypeError, ValueError):
+        return False
 
 
 def _quantile_thresholds(scale: ThresholdScale, mvc) -> list[float]:

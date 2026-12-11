@@ -134,7 +134,6 @@ def test_exploration_expand_all_creates_children():
     children = builder.expand_all(
         parent=root,
         scales=[NominalScale("sector")],
-        include_bottom=False,
     )
 
     assert len(children) > 0

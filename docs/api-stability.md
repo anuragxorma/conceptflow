@@ -53,3 +53,8 @@ These may change in any release (changes are noted in the changelog):
 | Deprecated | Use instead | Removed in |
 |---|---|---|
 | `conceptflow.cluster.ConceptLattice` | `conceptflow.cluster.ConceptLatticeEstimator` | 1.0 |
+| `debug_filled_pairs`, `debug_bottom_outer` in `conceptflow.visualization` | `conceptflow.exploration.realized_pairs` | 0.7.0 |
+| a single string as object or attribute names (`objects="abc"`) | a list, e.g. `list("abc")` or `["abc"]` | 0.8.0 |
+| comparing concepts with `<`, `<=`, `>`, `>=` | `conceptflow.algorithms.subconcept_of` / `strict_subconcept_of`; sort with a key | 0.8.0 |
+| `ThresholdScale` thresholds that are strings, booleans or NaN | numbers (or dates) | 0.8.0 |
+| `include_bottom` of `ExplorationBuilder.expand_all` (no effect) | leave it out | 0.8.0 |

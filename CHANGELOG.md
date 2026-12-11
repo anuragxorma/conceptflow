@@ -20,6 +20,37 @@
   in a Pipeline they come from the training data only; the scale passed in
   is not changed.
 
+### Deprecated
+
+These keep working in 0.7.x with a `DeprecationWarning` and will raise an
+error in 0.8.0.
+
+- **A single string as names**, e.g. `FormalContext.from_array(data,
+  objects="abc")`: it is read as one name per character (`"a"`, `"b"`,
+  `"c"`), which is rarely what was meant. Pass a list: `list("abc")`, or
+  `["abc"]` for one name. This applies to the constructors and `from_array`
+  of `FormalContext`, `ManyValuedContext` and `IncompleteContext`, and to
+  `FormalContext.add_objects` and `add_attributes`.
+- **Comparing concepts with `<`, `<=`, `>` or `>=`.** It is the subconcept
+  order, which is partial, so `sorted()`, `min()` and `max()` of concepts
+  gave an arbitrary order without any error. Use
+  `conceptflow.algorithms.subconcept_of(a, b)` (for `a <= b`) or
+  `strict_subconcept_of(a, b)` (for `a < b`), and sort with a key such as
+  `key=lambda c: len(c.extent)`. `==` and hashing are unchanged.
+- **`ThresholdScale` thresholds that are strings, booleans or NaN.** Strings
+  are compared letter by letter (`"10" < "9"`), and no value is `>= NaN`.
+  Numbers, and values ordered like numbers such as dates, still work.
+- **The `include_bottom` argument of `ExplorationBuilder.expand_all`.** It
+  never had an effect (a concept without objects is never expanded).
+
+### Fixed
+
+- **`ManyValuedContext.restrict_objects("ab")` read the string as the two
+  objects `"a"` and `"b"`.** A single string is now one object name, as
+  everywhere else objects are selected (`subcontext`, derivations, ...).
+  `ManyValuedContext.from_array` with a string of names failed with a
+  pandas error; it now warns like the other constructors (see above).
+
 ## 0.6.3 (2026-11-24)
 
 A clicked node of an interactive nested diagram now opens a view that looks

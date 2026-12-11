@@ -9,6 +9,7 @@ from collections.abc import Callable
 
 from sklearn.utils import check_scalar
 
+from conceptflow._deprecation import NEXT_REMOVAL, warn_deprecated_usage
 from conceptflow.core import Concept, ConceptLattice, ManyValuedContext
 from conceptflow.exploration.view import ExplorationView
 from conceptflow.preprocessing import ConceptualScaler, Scale
@@ -226,7 +227,7 @@ class ExplorationBuilder:
         min_extent_size: int = 0,
         max_extent_size: int | None = None,
         include_top: bool = True,
-        include_bottom: bool = True,
+        include_bottom: bool | None = None,
         predicate: Callable[[Concept], bool] | None = None,
     ) -> list[ExplorationView]:
         """
@@ -249,16 +250,21 @@ class ExplorationBuilder:
             extent).
 
         include_bottom:
-            Has no effect: a concept with an empty extent has no objects to
-            build a child view from, so it is always unexpandable (``expand()``
-            raises ValueError for it) regardless of this flag. Kept for
-            backward-compatible signatures; do not rely on it to include or
-            exclude anything.
+            Deprecated, and has no effect: a concept with an empty extent has
+            no objects to build a child view from, so it is never expanded
+            (``expand()`` raises ValueError for it). Passing it warns; it will
+            be removed in ConceptFlow 0.8.0.
 
         predicate:
             If given, expand only concepts for which ``predicate(concept)``
             is true.
         """
+        if include_bottom is not None:
+            warn_deprecated_usage(
+                "The include_bottom argument of expand_all is deprecated and has "
+                "no effect (a concept without objects is never expanded); leave it "
+                f"out. It will be removed in ConceptFlow {NEXT_REMOVAL}."
+            )
         self._check_scales(scales)
         if not isinstance(name_template, str):
             raise TypeError(

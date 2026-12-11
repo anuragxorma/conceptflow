@@ -40,6 +40,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from conceptflow._deprecation import check_name_list
 from conceptflow.core.context import _check_unique_names
 
 
@@ -78,6 +79,8 @@ class ManyValuedContext:
         """
         Validate and normalize internal structure.
         """
+        check_name_list(self.objects, "object names")
+        check_name_list(self.attributes, "attribute names")
         objects = tuple(map(str, self.objects))
         attributes = tuple(map(str, self.attributes))
 
@@ -177,9 +180,13 @@ class ManyValuedContext:
 
         if objects is None:
             objects = [f"g{i}" for i in range(n_objects)]
+        check_name_list(objects, "object names")
+        objects = tuple(objects)
 
         if attributes is None:
             attributes = [f"m{j}" for j in range(n_attributes)]
+        check_name_list(attributes, "attribute names")
+        attributes = tuple(attributes)
 
         dataframe = pd.DataFrame(
             array,
@@ -249,6 +256,8 @@ class ManyValuedContext:
         where child views should be built from subsets of the original
         many-valued data rather than already-scaled binary contexts.
         """
+        if isinstance(objects, str):
+            objects = [objects]  # one name, as everywhere objects are selected
         selected = tuple(map(str, objects))
         selected_set = set(selected)
 

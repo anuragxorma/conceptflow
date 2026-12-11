@@ -11,8 +11,10 @@ import hashlib
 import operator
 from dataclasses import dataclass
 
+from conceptflow._deprecation import NEXT_REMOVAL, warn_deprecated_usage
 
-@dataclass(frozen=True, order=True)
+
+@dataclass(frozen=True)
 class Concept:
     """
     Formal concept represented by extent and intent index sets.
@@ -24,6 +26,13 @@ class Concept:
 
     intent:
         Indices of attributes belonging to the concept.
+
+    Notes
+    -----
+    Concepts are equal when their extents and intents are, and can be used
+    in sets and as dictionary keys. Comparing them with ``<``, ``<=``, ``>``
+    or ``>=`` is deprecated; use ``conceptflow.algorithms.subconcept_of``
+    and ``strict_subconcept_of`` for the order of the lattice.
     """
 
     extent: frozenset[int]
@@ -50,6 +59,36 @@ class Concept:
         object.__setattr__(concept, "extent", extent)
         object.__setattr__(concept, "intent", intent)
         return concept
+
+    # Comparisons with <, <=, > and >= are deprecated. They compare
+    # (extent, intent), which for two concepts of one lattice is the
+    # subconcept order. That order is partial, so sorted(), min() and max()
+    # of concepts silently give arbitrary results.
+    def _compare(self, other, op):
+        if other.__class__ is not self.__class__:
+            return NotImplemented
+        warn_deprecated_usage(
+            "Comparing concepts with <, <=, > or >= is deprecated: it is the "
+            "subconcept order, which is partial, so sorting concepts with it "
+            "gives an arbitrary order. Use "
+            "conceptflow.algorithms.subconcept_of(a, b) for a <= b or "
+            "strict_subconcept_of(a, b) for a < b, and sort with a key, e.g. "
+            "sorted(concepts, key=lambda c: len(c.extent)). Comparing concepts "
+            f"will raise a TypeError in ConceptFlow {NEXT_REMOVAL}."
+        )
+        return op((self.extent, self.intent), (other.extent, other.intent))
+
+    def __lt__(self, other):
+        return self._compare(other, operator.lt)
+
+    def __le__(self, other):
+        return self._compare(other, operator.le)
+
+    def __gt__(self, other):
+        return self._compare(other, operator.gt)
+
+    def __ge__(self, other):
+        return self._compare(other, operator.ge)
 
     def signature(self) -> str:
         """

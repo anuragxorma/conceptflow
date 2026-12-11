@@ -25,6 +25,8 @@ import numpy as np
 import pandas as pd
 import scipy.sparse
 
+from conceptflow._deprecation import check_name_list
+
 
 def _is_index(value) -> bool:
     """Whether ``value`` is an integer index (Python or NumPy), not a name."""
@@ -174,6 +176,8 @@ class FormalContext:
     incidence: np.ndarray
 
     def __post_init__(self) -> None:
+        check_name_list(self.objects, "object names")
+        check_name_list(self.attributes, "attribute names")
         object.__setattr__(self, "objects", tuple(map(str, self.objects)))
         object.__setattr__(self, "attributes", tuple(map(str, self.attributes)))
 
@@ -261,9 +265,11 @@ class FormalContext:
 
         if objects is None:
             objects = [f"g{i}" for i in range(n_objects)]
+        check_name_list(objects, "object names")
 
         if attributes is None:
             attributes = [f"m{j}" for j in range(n_attributes)]
+        check_name_list(attributes, "attribute names")
 
         return cls(
             objects=tuple(objects),
@@ -420,6 +426,7 @@ class FormalContext:
 
         ``rows`` has one row per new object and one column per attribute.
         """
+        check_name_list(names, "object names")
         names = tuple(map(str, names))
         rows = _new_cells(rows, (len(names), self.n_attributes), "rows", "object")
         return FormalContext(
@@ -434,6 +441,7 @@ class FormalContext:
 
         ``columns`` has one row per object and one column per new attribute.
         """
+        check_name_list(names, "attribute names")
         names = tuple(map(str, names))
         columns = _new_cells(columns, (self.n_objects, len(names)), "columns", "attribute")
         return FormalContext(
