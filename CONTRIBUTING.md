@@ -23,8 +23,12 @@ Please report security problems privately, as described in
 ```bash
 git clone https://github.com/anuragxorma/conceptflow.git
 cd conceptflow
-pip install -e ".[dev,docs]"
+uv sync --group docs
 ```
+
+[uv](https://docs.astral.sh/uv/) creates `.venv` from the committed `uv.lock`,
+with the `dev` and `docs` dependency groups from `pyproject.toml`. Run
+anything inside that environment with `uv run`.
 
 ConceptFlow needs Python 3.12 or newer.
 
@@ -33,9 +37,9 @@ ConceptFlow needs Python 3.12 or newer.
 Before proposing a change, run:
 
 ```bash
-pytest                    # the test suite, including scikit-learn's estimator checks
-ruff check src tests examples benchmarks .github/scripts
-mkdocs build --strict     # the documentation
+uv run pytest                    # the test suite, including scikit-learn's estimator checks
+uv run ruff check src tests examples benchmarks .github/scripts
+uv run mkdocs build --strict     # the documentation
 ```
 
 Changes to the interactive (D3) pages should also pass the browser tests,
@@ -44,8 +48,8 @@ Playwright is installed, and need internet access for the D3 and jsPDF
 scripts:
 
 ```bash
-pip install playwright && playwright install firefox
-pytest tests/test_browser.py
+uv run --with playwright playwright install firefox
+uv run --with playwright pytest tests/test_browser.py
 ```
 
 The property-based tests (`tests/test_properties_*.py`, with
@@ -54,7 +58,7 @@ property. Before a release, or after changing an algorithm, let them try
 more:
 
 ```bash
-HYPOTHESIS_PROFILE=thorough pytest tests/test_properties_*.py
+HYPOTHESIS_PROFILE=thorough uv run pytest tests/test_properties_*.py
 ```
 
 `tests/test_cross_library.py` compares the results with the other Python

@@ -5,7 +5,7 @@ fcapy's author, for keys and implication bases) and concepts.
 They are independent implementations, so agreeing with them on many random
 contexts catches mistakes that a reference written by the same author might
 share. fcapy and caspailleur come with DimFlux; concepts is in the ``dev``
-extra (``pip install -e ".[dev]"``).
+dependency group (``uv sync``).
 
 caspailleur's ``mine_concepts`` and ``mine_implications`` use scikit-mine's
 LCM, which fails with current scikit-learn; its lower-level functions (Lindig

@@ -9,8 +9,8 @@ pip install conceptflow
 For development, from a clone of the repository:
 
 ```bash
-pip install -e ".[dev]"        # tests and linting
-pip install -e ".[docs]"       # this documentation (mkdocs serve)
+uv sync                # tests and linting
+uv sync --group docs   # this documentation (uv run mkdocs serve)
 ```
 
 ## A formal context
